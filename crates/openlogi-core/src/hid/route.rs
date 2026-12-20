@@ -187,10 +187,11 @@ impl DeviceRoute {
 
     /// The known dialpad this route reaches, or `None` for any other device.
     ///
-    /// The dialpads the registry lists connect over Bluetooth, so only a
-    /// direct route carries their identity. Everything that needs "is this
-    /// that dialpad" — which roller is the dial, where its keys sit — asks
-    /// here rather than matching a route against the registry itself.
+    /// Only a direct route carries a product identity. A dialpad paired to a
+    /// receiver is told by the model IDs it reports instead
+    /// ([`dialpad_with_model_ids`]). Everything that needs "is this that
+    /// dialpad" — which roller is the dial, where its keys sit — asks one of
+    /// the two rather than matching against the registry itself.
     #[must_use]
     pub fn dialpad(&self) -> Option<&'static DialpadDescriptor> {
         let Self::Direct {
@@ -250,6 +251,18 @@ impl DeviceRoute {
     }
 }
 
+/// The known dialpad that reports `model_ids` through HID++ `0x0003`
+/// (`DeviceModelInfo::model_ids`), or `None` for any other device.
+///
+/// This names a dialpad paired to a receiver, whose route carries only a
+/// pairing slot; [`DeviceRoute::dialpad`] answers for a direct one.
+#[must_use]
+pub fn dialpad_with_model_ids(model_ids: &[u16]) -> Option<&'static DialpadDescriptor> {
+    model_ids
+        .iter()
+        .find_map(|&id| find_dialpad(LOGITECH_VENDOR_ID, id))
+}
+
 impl fmt::Display for DeviceRoute {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -281,7 +294,8 @@ mod tests {
     use crate::device::{DeviceInventory, ReceiverInfo};
 
     use super::{
-        DIRECT_DEVICE_INDEX, DeviceRoute, RECEIVERS, ReceiverProtocol, receiver_display_name,
+        DIRECT_DEVICE_INDEX, DeviceRoute, RECEIVERS, ReceiverProtocol, dialpad_with_model_ids,
+        receiver_display_name,
     };
 
     fn inv(product_id: u16, unique_id: Option<&str>) -> DeviceInventory {
@@ -373,6 +387,17 @@ mod tests {
             slot: 3,
         };
         assert_eq!(r.to_string(), "slot 3 on receiver AABBCC");
+    }
+
+    #[test]
+    fn a_dialpad_is_known_by_the_model_ids_it_reports() {
+        assert_eq!(
+            dialpad_with_model_ids(&[0xbc00, 0, 0]).map(|dialpad| dialpad.name),
+            Some("MX Creative Dialpad")
+        );
+        // An MX Master 3S, and a device that reports no model.
+        assert_eq!(dialpad_with_model_ids(&[0xb034, 0, 0]), None);
+        assert_eq!(dialpad_with_model_ids(&[0, 0, 0]), None);
     }
 
     #[test]

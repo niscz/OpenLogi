@@ -14,7 +14,7 @@ use openlogi_core::device_order::{
 };
 use openlogi_core::hid::{
     DeviceRoute, DialpadDescriptor, KeypadDescriptor, LOGITECH_VENDOR_ID, ReceiverBrand,
-    find_receiver,
+    dialpad_with_model_ids, find_receiver,
 };
 use tracing::debug;
 
@@ -206,10 +206,16 @@ impl super::AppState {
     /// The known dialpad the selected device is ([`DeviceRoute::dialpad`]),
     /// or `None` for any other device. Like [`Self::current_keypad`], an
     /// offline dialpad is still recognized through its saved links, so it
-    /// keeps its dial, roller, and keys while it sleeps.
+    /// keeps its dial, roller, and keys while it sleeps. One paired to a
+    /// receiver has no product in its route or links, so the model IDs it
+    /// reported name it.
     #[must_use]
     pub fn current_dialpad(&self) -> Option<&'static DialpadDescriptor> {
         self.current_route_identity(DeviceRoute::dialpad)
+            .or_else(|| {
+                let model = self.current_record()?.model_info.as_ref()?;
+                dialpad_with_model_ids(&model.model_ids)
+            })
     }
 
     /// What `identify` says the selected device is: asked of its live route

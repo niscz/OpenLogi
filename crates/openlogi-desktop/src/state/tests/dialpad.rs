@@ -10,17 +10,30 @@ use openlogi_core::device_order::PhysicalDeviceKey;
 /// A state whose one device is the MX Creative Dialpad, reached directly
 /// over Bluetooth.
 pub(crate) fn dialpad_state() -> (AppState, tokio::sync::mpsc::UnboundedReceiver<Command>) {
-    let inventory = DeviceInventory {
-        receiver: ReceiverInfo {
+    dialpad_state_on(
+        ReceiverInfo {
             name: "MX Creative Dialpad".to_string(),
             vendor_id: 0x046d,
             product_id: 0xbc00,
             unique_id: None,
         },
+        openlogi_core::hid::DIRECT_DEVICE_INDEX,
+        None,
+    )
+}
+
+/// [`dialpad_state`], for a dialpad in `slot` of `receiver`.
+fn dialpad_state_on(
+    receiver: ReceiverInfo,
+    slot: u8,
+    wpid: Option<u16>,
+) -> (AppState, tokio::sync::mpsc::UnboundedReceiver<Command>) {
+    let inventory = DeviceInventory {
+        receiver,
         paired: vec![PairedDevice {
-            slot: openlogi_core::hid::DIRECT_DEVICE_INDEX,
+            slot,
             codename: Some("MX Creative Dialpad".to_string()),
-            wpid: None,
+            wpid,
             kind: DeviceKind::Dialpad,
             online: true,
             battery: None,
@@ -64,6 +77,33 @@ fn the_dialpad_is_the_dialpad_and_the_keypad_is_not() {
 
     let (keypad, _commands) = super::keypad_pages::keypad_state();
     assert_eq!(keypad.current_dialpad(), None);
+}
+
+/// A dialpad paired to a Bolt receiver: its route names a slot, not a
+/// product, so the model ID it reports names it.
+#[test]
+fn a_dialpad_on_a_bolt_receiver_is_the_dialpad() {
+    let (state, _commands) = dialpad_state_on(
+        ReceiverInfo {
+            name: "Logi Bolt Receiver".to_string(),
+            vendor_id: 0x046d,
+            product_id: 0xc548,
+            unique_id: Some("AABBCC".to_string()),
+        },
+        3,
+        Some(0xbc00),
+    );
+    assert_eq!(
+        state.current_record().unwrap().route,
+        Some(openlogi_core::hid::DeviceRoute::Bolt {
+            receiver_uid: "AABBCC".to_string(),
+            slot: 3,
+        })
+    );
+    assert_eq!(
+        state.current_dialpad().map(|dialpad| dialpad.name),
+        Some("MX Creative Dialpad")
+    );
 }
 
 /// A sleeping dialpad has no live route; the route its saved entry records
